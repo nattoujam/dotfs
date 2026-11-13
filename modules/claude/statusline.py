@@ -89,6 +89,10 @@ def limit_bar(rate):
 
 
 RATE_FILE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "claude-code" / "rate_limits.json"
+HISTORY_FILE = (
+    Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    / "claude-analysis" / "rate-limits.jsonl"
+)
 
 
 def save_rate(rate):
@@ -98,6 +102,25 @@ def save_rate(rate):
         tmp = RATE_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps({**rate, "updated_at": int(time.time())}))
         tmp.replace(RATE_FILE)
+    except OSError:
+        pass
+
+
+def record_rate_history(rate):
+    """Append rate_limits to the claude-analysis history unless it equals the last entry."""
+    try:
+        with HISTORY_FILE.open("rb") as f:
+            f.seek(max(f.seek(0, os.SEEK_END) - 4096, 0))
+            last = json.loads(f.read().splitlines()[-1])
+    except (OSError, ValueError, IndexError):
+        last = {}
+    # Claude Code は値が変わらなくても refreshInterval ごとにこのスクリプトを呼ぶため。
+    if isinstance(last, dict) and {k: v for k, v in last.items() if k != "ts"} == rate:
+        return
+    try:
+        HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with HISTORY_FILE.open("a") as f:
+            f.write(json.dumps({"ts": time.time(), **rate}) + "\n")
     except OSError:
         pass
 
@@ -120,6 +143,7 @@ def main():
     rate = data.get("rate_limits")
     if rate:
         save_rate(rate)
+        record_rate_history(rate)
         line2 += "  " + limit_bar(rate)
     else:
         line2 += f"  lim {DIM}(待機中…){RESET}"
