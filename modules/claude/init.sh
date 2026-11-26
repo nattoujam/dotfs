@@ -27,22 +27,3 @@ do
   skill=${skill%/}
   link_if_needs "$skill" ~/.claude/skills/"$(basename "$skill")"
 done
-
-echo 'link weekly-review'
-mkdir -p ~/.local/bin ~/.config/systemd/user
-link_if_needs $path/modules/claude/weekly-review/run.sh ~/.local/bin/claude-weekly-review
-link_if_needs $path/modules/claude/weekly-review/backup.sh ~/.local/bin/claude-log-backup
-for unit in "$path"/modules/claude/weekly-review/*.service "$path"/modules/claude/weekly-review/*.timer
-do
-  [ -e "$unit" ] || continue
-  link_if_needs "$unit" ~/.config/systemd/user/"$(basename "$unit")"
-done
-if has_cmd systemctl && systemctl --user show-environment >/dev/null 2>&1
-then
-  systemctl --user daemon-reload
-  for timer in "$path"/modules/claude/weekly-review/*.timer
-  do
-    [ -e "$timer" ] || continue
-    systemctl --user enable --now "$(basename "$timer")"
-  done
-fi
